@@ -261,14 +261,14 @@ dependencies = [
 
 [[package]]
 name = "hs3003"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "embedded-hal 1.0.0",
 ]
 
 [[package]]
 name = "hs3003-pico2-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "defmt 1.0.1",
  "defmt-rtt",
