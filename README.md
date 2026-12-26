@@ -4,7 +4,7 @@ Platform-agnostic Rust driver for the Renesas HS3003 temperature and humidity se
 
 [![crates.io](https://img.shields.io/crates/v/hs3003.svg)](https://crates.io/crates/hs3003)
 [![Docs](https://docs.rs/hs3003/badge.svg)](https://docs.rs/hs3003)
-[![Verify publish readiness](https://github.com/melastmohican/hs3003-rs/actions/workflows/verify-publish.yml/badge.svg)](https://github.com/melastmohican/hs3003-rs/actions/workflows/verify-publish.yml)
+[![CI](https://github.com/melastmohican/hs3003-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/melastmohican/hs3003-rs/actions/workflows/ci.yml)
 
 ## Features
 
@@ -14,7 +14,7 @@ Platform-agnostic Rust driver for the Renesas HS3003 temperature and humidity se
 - Supports temperature range: -40°C to +125°C
 - Supports humidity range: 0% to 100% RH
 - I2C interface
-- **Async support** via `embedded-hal-async` (optional feature)
+- Blocking (`embedded-hal`) or async (`embedded-hal-async`) API from the same source, chosen by the `blocking` feature
 
 ### Example
 
@@ -51,23 +51,27 @@ println!("Humidity: {:.2}%", measurement.humidity);
 
 ### Async Example (Embassy)
 
-Enable the `async` feature in your `Cargo.toml`:
+The `blocking` feature is on by default. Turn it off to get the async API: the same type and method
+names, with `read` an `async fn` that takes an `embedded-hal-async` I2C bus and delay.
 
 ```toml
-hs3003 = { version = "0.2.0", features = ["async"] }
+hs3003 = { version = "0.3.0", default-features = false }
 ```
-
-Then use `read_async`:
 
 ```rust,ignore
 use hs3003::Hs3003;
 
-// Create sensor instance with Async I2C interface
+// Create sensor instance with an async I2C interface
 let mut sensor = Hs3003::new(i2c);
 
 // Read temperature and humidity asynchronously
-let measurement = sensor.read_async(&mut delay).await?;
+let measurement = sensor.read(&mut delay).await?;
 ```
+
+The two modes are mutually exclusive. If any crate in your build enables `blocking`, every user of
+`hs3003` gets the blocking API, so a library that depends on `hs3003` should keep
+`default-features = false` and leave the choice to the final application. docs.rs shows the
+blocking API.
 
 ### Platform-Specific Examples
 

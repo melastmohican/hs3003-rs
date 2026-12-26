@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-25
+
+### Breaking changes
+
+- The `async` feature and `Hs3003::read_async` are removed. There is now one `read`. With the new default-on `blocking` feature it is a blocking method on `embedded-hal` 1.0 traits, as before. With `default-features = false` it is an `async fn` on `embedded-hal-async` traits. The two modes are mutually exclusive; if both are wanted, blocking wins. To migrate an async user, replace `features = ["async"]` with `default-features = false` and call `read(&mut delay).await` instead of `read_async(&mut delay).await`.
+- Edition 2024 and `rust-version` 1.85 (it was 1.62, which could not build the async code).
+
+### Changed
+
+- `Hs3003::new`, `new_with_address` and `destroy` no longer require the I2C trait bounds, so they are the same in both modes.
+- CI runs the tests, clippy and doctests in both modes, checks the minimum Rust version, and builds the cross targets in both modes.
+- Releases are tagged and published through crates.io Trusted Publishing (`release.yml`). `release-plz` is no longer used.
+
 ## [0.2.0] - 2026-05-10
 
 ### 🚀 Features

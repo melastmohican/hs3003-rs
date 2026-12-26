@@ -44,7 +44,7 @@ async fn main(_spawner: Spawner) {
     info!("Starting measurements...");
 
     loop {
-        match sensor.read_async(&mut delay).await {
+        match sensor.read(&mut delay).await {
             Ok(measurement) => {
                 info!(
                     "Temperature: {}°C, Humidity: {}%",
