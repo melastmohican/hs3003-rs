@@ -1,4 +1,4 @@
-name: Verify publish readiness
+name: Continuous Integration
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch: {}
+  # Lets release.yml run this exact matrix against the tagged commit and gate
+  # publishing on it passing.
+  workflow_call:
 
 jobs:
   verify:
