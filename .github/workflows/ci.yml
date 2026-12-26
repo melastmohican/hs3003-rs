@@ -108,24 +108,5 @@ jobs:
       - name: Add target
         run: rustup target add ${{ matrix.target }}
 
-      - name: Install target-specific toolchain
-        run: |
-          set -eux
-          if [[ "${{ matrix.target }}" == thumb* ]]; then
-            echo "Installing ARM cross toolchain (gcc-arm-none-eabi)"
-            sudo apt-get update
-            sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi || true
-          elif [[ "${{ matrix.target }}" == "riscv32imc-unknown-none-elf" ]]; then
-            echo "Attempting to install RISC-V cross toolchain (may not be available in apt)."
-            sudo apt-get update
-            # Try to install a prebuilt riscv toolchain package; best-effort only.
-            sudo apt-get install -y gcc-riscv64-unknown-elf || true
-            # If the package above is unavailable, CI will continue but the riscv build
-            # may still fail; consider adding a container or prebuilt toolchain if needed.
-          else
-            echo "No additional toolchain required for target ${matrix.target}"
-          fi
-
-
       - name: Build for target
         run: cargo build --release --target ${{ matrix.target }} ${{ matrix.args }}
