@@ -53,8 +53,41 @@ jobs:
       - name: Build documentation
         run: cargo doc --no-deps
 
+      # Async API (`blocking` off). The default run above covers blocking.
+      - name: Build (async)
+        run: cargo build --release --no-default-features
+
+      - name: Run tests (async)
+        run: cargo test --all --locked --no-default-features
+
+      - name: Run clippy (async, deny warnings)
+        run: cargo clippy --all-targets --no-default-features -- -D warnings
+
       - name: Cargo publish (dry-run)
         run: cargo publish --dry-run
+
+  msrv:
+    name: Minimum Supported Rust Version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          # Must match `rust-version` in Cargo.toml.
+          toolchain: "1.85"
+
+      - name: Drop lockfile
+        # Resolving fresh mirrors what a consumer on the MSRV would get.
+        run: rm -f Cargo.lock
+
+      - name: Check library (blocking)
+        run: cargo check
+
+      - name: Check library (async)
+        run: cargo check --no-default-features
 
   embedded-build:
     needs: verify
@@ -62,6 +95,7 @@ jobs:
     strategy:
       matrix:
         target: ["thumbv6m-none-eabi", "thumbv8m.main-none-eabihf", "riscv32imc-unknown-none-elf"]
+        args: ["", "--no-default-features"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -94,4 +128,4 @@ jobs:
 
 
       - name: Build for target
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --target ${{ matrix.target }} ${{ matrix.args }}

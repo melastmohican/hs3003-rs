@@ -19,6 +19,8 @@ Platform-agnostic Rust driver for the Renesas HS3003 temperature and humidity se
 ### Example
 
 ```rust
+# #[cfg(feature = "blocking")]
+# fn main() -> Result<(), hs3003::Error<embedded_hal::i2c::ErrorKind>> {
 # use embedded_hal_mock::eh1::i2c::{Mock as I2cMock, Transaction as I2cTransaction};
 # use embedded_hal_mock::eh1::delay::NoopDelay;
 use hs3003::Hs3003;
@@ -41,7 +43,10 @@ println!("Temperature: {:.2}°C", measurement.temperature);
 println!("Humidity: {:.2}%", measurement.humidity);
 # let mut i2c = sensor.destroy();
 # i2c.done();
-# Ok::<(), hs3003::Error<embedded_hal::i2c::ErrorKind>>(())
+# Ok(())
+# }
+# #[cfg(not(feature = "blocking"))]
+# fn main() {}
 ```
 
 ### Async Example (Embassy)

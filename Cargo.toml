@@ -2,8 +2,8 @@
 name = "hs3003"
 version = "0.2.0"
 authors = ["Mariusz Jurgielewicz <mordor@mail.com>"]
-edition = "2021"
-rust-version = "1.62"
+edition = "2024"
+rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 description = "Platform-agnostic Rust driver for the Renesas HS3003 temperature and humidity sensor"
 repository = "https://github.com/melastmohican/hs3003-rs"
@@ -23,11 +23,16 @@ targets = [
 
 [dependencies]
 embedded-hal = "1.0"
-embedded-hal-async = { version = "1.0", optional = true }
+embedded-hal-async = "1.0"
+maybe-async-cfg = "0.2"
 
 [features]
-async = ["dep:embedded-hal-async"]
+default = ["blocking"]
+# Blocking `embedded-hal` 1.0 API (the default). Disabling it (`default-features = false`)
+# switches `read` to its `embedded-hal-async` counterpart instead. The two modes are mutually
+# exclusive: with both, blocking wins.
+blocking = []
 
 [dev-dependencies]
 embedded-hal-mock = { version = "0.11", features = ["eh1", "embedded-hal-async"] }
-futures = "0.3"
+pollster = "1"

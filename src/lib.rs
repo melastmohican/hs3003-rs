@@ -9,13 +9,14 @@
 //! to the HS3003 sensor. It supports reading both temperature and humidity measurements
 //! over I2C.
 
+#[cfg(feature = "blocking")]
 use embedded_hal::delay::DelayNs;
+#[cfg(feature = "blocking")]
 use embedded_hal::i2c::I2c;
-
-#[cfg(feature = "async")]
-use embedded_hal_async::delay::DelayNs as AsyncDelayNs;
-#[cfg(feature = "async")]
-use embedded_hal_async::i2c::I2c as AsyncI2c;
+#[cfg(not(feature = "blocking"))]
+use embedded_hal_async::delay::DelayNs;
+#[cfg(not(feature = "blocking"))]
+use embedded_hal_async::i2c::I2c;
 
 /// Default I2C address of the HS3003 sensor
 pub const HS3003_I2C_ADDRESS: u8 = 0x44;
@@ -52,15 +53,81 @@ impl<E> From<E> for Error<E> {
     }
 }
 
+#[maybe_async_cfg::maybe(
+    sync(feature = "blocking", keep_self),
+    async(not(feature = "blocking"), keep_self)
+)]
 impl<I2C, E> Hs3003<I2C>
 where
     I2C: I2c<Error = E>,
 {
+    /// Triggers a measurement and reads temperature and humidity
+    ///
+    /// This function:
+    /// 1. Sends a measurement request to the sensor
+    /// 2. Waits for the measurement to complete (100ms)
+    /// 3. Reads the raw data from the sensor
+    /// 4. Converts the raw data to temperature and humidity values
+    ///
+    /// # Arguments
+    ///
+    /// * `delay` - A delay provider implementing `embedded_hal::delay::DelayNs` (`embedded_hal_async::delay::DelayNs` without the `blocking` feature)
+    ///
+    /// # Returns
+    ///
+    /// A `Result` containing a `Measurement` with temperature and humidity values,
+    /// or an `Error` if the operation fails.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # #[cfg(feature = "blocking")]
+    /// # fn main() -> Result<(), hs3003::Error<embedded_hal::i2c::ErrorKind>> {
+    /// # use embedded_hal_mock::eh1::i2c::{Mock as I2cMock, Transaction as I2cTransaction};
+    /// # use embedded_hal_mock::eh1::delay::NoopDelay;
+    /// # use hs3003::Hs3003;
+    /// # let expectations = [
+    /// #     I2cTransaction::write(0x44, vec![0x00]),
+    /// #     I2cTransaction::read(0x44, vec![0x1F, 0xFF, 0x66, 0x64]),
+    /// # ];
+    /// # let i2c = I2cMock::new(&expectations);
+    /// # let mut delay = NoopDelay::new();
+    /// let mut sensor = Hs3003::new(i2c);
+    /// let measurement = sensor.read(&mut delay)?;
+    /// // Use measurement.temperature and measurement.humidity
+    /// # let mut i2c = sensor.destroy();
+    /// # i2c.done();
+    /// # Ok(())
+    /// # }
+    /// # #[cfg(not(feature = "blocking"))]
+    /// # fn main() {}
+    /// ```
+    pub async fn read<D>(&mut self, delay: &mut D) -> Result<Measurement, Error<E>>
+    where
+        D: DelayNs,
+    {
+        // Trigger measurement by writing to the sensor
+        self.i2c.write(self.address, &[0x00]).await?;
+
+        // Wait for measurement to complete
+        delay.delay_us(MEASUREMENT_TIME_US).await;
+
+        // Read 4 bytes of data
+        let mut buffer = [0u8; 4];
+        self.i2c.read(self.address, &mut buffer).await?;
+
+        // Parse the measurement
+        Ok(Self::parse_measurement(&buffer))
+    }
+}
+
+// Constructors, `destroy` and parsing need no I2C trait bounds, so they are the same in both modes.
+impl<I2C> Hs3003<I2C> {
     /// Creates a new HS3003 driver instance with the default I2C address (0x44)
     ///
     /// # Arguments
     ///
-    /// * `i2c` - An I2C interface implementing the `embedded_hal::i2c::I2c` trait
+    /// * `i2c` - An I2C interface implementing the `embedded_hal::i2c::I2c` trait (`embedded_hal_async::i2c::I2c` without the `blocking` feature)
     ///
     /// # Example
     ///
@@ -80,7 +147,7 @@ where
     ///
     /// # Arguments
     ///
-    /// * `i2c` - An I2C interface implementing the `embedded_hal::i2c::I2c` trait
+    /// * `i2c` - An I2C interface implementing the `embedded_hal::i2c::I2c` trait (`embedded_hal_async::i2c::I2c` without the `blocking` feature)
     /// * `address` - Custom I2C address for the sensor
     ///
     /// # Example
@@ -95,60 +162,6 @@ where
     /// ```
     pub fn new_with_address(i2c: I2C, address: u8) -> Self {
         Self { i2c, address }
-    }
-
-    /// Triggers a measurement and reads temperature and humidity
-    ///
-    /// This function:
-    /// 1. Sends a measurement request to the sensor
-    /// 2. Waits for the measurement to complete (100ms)
-    /// 3. Reads the raw data from the sensor
-    /// 4. Converts the raw data to temperature and humidity values
-    ///
-    /// # Arguments
-    ///
-    /// * `delay` - A delay provider implementing `embedded_hal::delay::DelayNs`
-    ///
-    /// # Returns
-    ///
-    /// A `Result` containing a `Measurement` with temperature and humidity values,
-    /// or an `Error` if the operation fails.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use embedded_hal_mock::eh1::i2c::{Mock as I2cMock, Transaction as I2cTransaction};
-    /// # use embedded_hal_mock::eh1::delay::NoopDelay;
-    /// # use hs3003::Hs3003;
-    /// # let expectations = [
-    /// #     I2cTransaction::write(0x44, vec![0x00]),
-    /// #     I2cTransaction::read(0x44, vec![0x1F, 0xFF, 0x66, 0x64]),
-    /// # ];
-    /// # let i2c = I2cMock::new(&expectations);
-    /// # let mut delay = NoopDelay::new();
-    /// let mut sensor = Hs3003::new(i2c);
-    /// let measurement = sensor.read(&mut delay)?;
-    /// // Use measurement.temperature and measurement.humidity
-    /// # let mut i2c = sensor.destroy();
-    /// # i2c.done();
-    /// # Ok::<(), hs3003::Error<embedded_hal::i2c::ErrorKind>>(())
-    /// ```
-    pub fn read<D>(&mut self, delay: &mut D) -> Result<Measurement, Error<E>>
-    where
-        D: DelayNs,
-    {
-        // Trigger measurement by writing to the sensor
-        self.i2c.write(self.address, &[0x00])?;
-
-        // Wait for measurement to complete
-        delay.delay_us(MEASUREMENT_TIME_US);
-
-        // Read 4 bytes of data
-        let mut buffer = [0u8; 4];
-        self.i2c.read(self.address, &mut buffer)?;
-
-        // Parse the measurement
-        Ok(Self::parse_measurement(&buffer))
     }
 
     /// Destroys the driver and returns the I2C interface
@@ -168,50 +181,7 @@ where
     pub fn destroy(self) -> I2C {
         self.i2c
     }
-}
 
-#[cfg(feature = "async")]
-impl<I2C, E> Hs3003<I2C>
-where
-    I2C: AsyncI2c<Error = E>,
-{
-    /// Triggers a measurement and reads temperature and humidity asynchronously
-    ///
-    /// This function:
-    /// 1. Sends a measurement request to the sensor
-    /// 2. Waits for the measurement to complete (100ms)
-    /// 3. Reads the raw data from the sensor
-    /// 4. Converts the raw data to temperature and humidity values
-    ///
-    /// # Arguments
-    ///
-    /// * `delay` - A delay provider implementing `embedded_hal_async::delay::DelayNs`
-    ///
-    /// # Returns
-    ///
-    /// A `Result` containing a `Measurement` with temperature and humidity values,
-    /// or an `Error` if the operation fails.
-    pub async fn read_async<D>(&mut self, delay: &mut D) -> Result<Measurement, Error<E>>
-    where
-        D: AsyncDelayNs,
-    {
-        // Trigger measurement by writing to the sensor
-        self.i2c.write(self.address, &[0x00]).await?;
-
-        // Wait for measurement to complete
-        delay.delay_us(MEASUREMENT_TIME_US).await;
-
-        // Read 4 bytes of data
-        let mut buffer = [0u8; 4];
-        self.i2c.read(self.address, &mut buffer).await?;
-
-        // Parse the measurement
-        Ok(Self::parse_measurement(&buffer))
-    }
-}
-
-// Separate impl block without trait bounds for parsing (allows testing)
-impl<I2C> Hs3003<I2C> {
     /// Parses raw sensor data into a Measurement
     ///
     /// The HS3003 returns 4 bytes:
@@ -283,8 +253,28 @@ mod tests {
         assert_eq!(HS3003_I2C_ADDRESS, 0x44);
     }
 
-    #[test]
-    fn test_read_sync() {
+    /// Runs `$body` directly (blocking) or through `pollster::block_on` (async).
+    macro_rules! dual_test {
+        ($name:ident, $body:ident) => {
+            #[test]
+            fn $name() {
+                #[cfg(feature = "blocking")]
+                {
+                    $body();
+                }
+                #[cfg(not(feature = "blocking"))]
+                {
+                    pollster::block_on($body());
+                }
+            }
+        };
+    }
+
+    #[maybe_async_cfg::maybe(
+        sync(feature = "blocking", keep_self),
+        async(not(feature = "blocking"), keep_self)
+    )]
+    async fn read_measurement() {
         use embedded_hal_mock::eh1::delay::NoopDelay;
         use embedded_hal_mock::eh1::i2c::{Mock as I2cMock, Transaction as I2cTransaction};
 
@@ -296,7 +286,7 @@ mod tests {
         let mut delay = NoopDelay::new();
         let mut sensor = Hs3003::new(i2c);
 
-        let measurement = sensor.read(&mut delay).unwrap();
+        let measurement = sensor.read(&mut delay).await.unwrap();
         assert!((measurement.humidity - 50.0).abs() < 0.1);
         assert!((measurement.temperature - 26.0).abs() < 0.5);
 
@@ -304,26 +294,5 @@ mod tests {
         i2c.done();
     }
 
-    #[cfg(feature = "async")]
-    #[test]
-    fn test_read_async() {
-        use embedded_hal_mock::eh1::delay::NoopDelay;
-        use embedded_hal_mock::eh1::i2c::{Mock as I2cMock, Transaction as I2cTransaction};
-        use futures::executor::block_on;
-
-        let expectations = [
-            I2cTransaction::write(HS3003_I2C_ADDRESS, std::vec![0x00]),
-            I2cTransaction::read(HS3003_I2C_ADDRESS, std::vec![0x1F, 0xFF, 0x66, 0x64]),
-        ];
-        let i2c = I2cMock::new(&expectations);
-        let mut delay = NoopDelay::new();
-        let mut sensor = Hs3003::new(i2c);
-
-        let measurement = block_on(sensor.read_async(&mut delay)).unwrap();
-        assert!((measurement.humidity - 50.0).abs() < 0.1);
-        assert!((measurement.temperature - 26.0).abs() < 0.5);
-
-        let mut i2c = sensor.destroy();
-        i2c.done();
-    }
+    dual_test!(test_read, read_measurement);
 }
